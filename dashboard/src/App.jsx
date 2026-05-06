@@ -150,6 +150,69 @@ function incidentDetailUrl(id) {
   return `https://check-505.netlify.app/incident-detail-${id}.html`;
 }
 
+function normalizeHomeStatus(status) {
+  if (status == null) return "NotStarted";
+  const s = String(status).trim();
+  if (s === "Not Started" || s === "NotStarted") return "NotStarted";
+  if (s === "NA" || s === "N/A" || s === "NotApplicable" || s === "Na") return "NA";
+  if (["Closed", "Purged", "Restored", "NA"].includes(s)) return s;
+  return "NotStarted";
+}
+
+function devProxyPath(urlOrTemplate) {
+  const s = String(urlOrTemplate).trim();
+  if (!import.meta.env.DEV || !/^https?:\/\//i.test(s)) return s;
+  try {
+    const u = new URL(s);
+    return `${u.pathname}${u.search}`;
+  } catch {
+    return s;
+  }
+}
+
+function resolveMapDataUrlByIncidentId(incidentId) {
+  const configured = import.meta.env.VITE_MAP_DATA_URL;
+  const defaultTemplate =
+    "https://scg-api.eztraksoftware.com/api/incidents/{incidentId}/map-data";
+  let raw =
+    configured && String(configured).trim() !== "" ? String(configured).trim() : defaultTemplate;
+
+  const id = encodeURIComponent(String(incidentId));
+  raw = raw.replaceAll("{incidentId}", id).replaceAll("{id}", id);
+  return devProxyPath(raw);
+}
+
+async function loadPendingHomesForIncidents(incidents) {
+  const out = [];
+  await Promise.all(
+    incidents.map(async (inc) => {
+      try {
+        const res = await fetch(resolveMapDataUrlByIncidentId(inc.id), { cache: "no-cache" });
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.json();
+        const rows = Array.isArray(data?.locations) ? data.locations : [];
+        rows.forEach((loc, idx) => {
+          const lat = Number(loc?.lat);
+          const lng = Number(loc?.lng);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+          if (normalizeHomeStatus(loc?.status) !== "NotStarted") return;
+          out.push({
+            key: `${inc.id}-${loc?.id ?? idx + 1}`,
+            incidentId: inc.id,
+            id: loc?.id ?? idx + 1,
+            name: loc?.name || `Home ${loc?.id ?? idx + 1}`,
+            lat,
+            lng
+          });
+        });
+      } catch (err) {
+        console.warn(`dashboard: pending homes failed for incident ${inc.id}`, err);
+      }
+    })
+  );
+  return out;
+}
+
 /** Subtle pulse on radius fill + outline (Mapbox paint animation). */
 function startRadiusPulse(map, cancelledRef, pulseRafRef) {
   const t0 = performance.now();
@@ -243,8 +306,25 @@ export default function App() {
           markersRef.current.push(m);
         });
 
+        const pendingHomes = await loadPendingHomesForIncidents(incidents);
+        if (cancelledRef.current) return;
+        pendingHomes.forEach((home) => {
+          const el = document.createElement("div");
+          el.className = "dash-marker dash-marker--pending";
+          el.title = `Incident ${home.incidentId} · ${home.name} (pending)`;
+          const popup = new mapboxgl.Popup({ offset: 20 }).setHTML(
+            `<strong>${home.name}</strong><br/>Incident ${home.incidentId}<br/>Status: Not Started`
+          );
+          const m = new mapboxgl.Marker({ element: el })
+            .setLngLat([home.lng, home.lat])
+            .setPopup(popup)
+            .addTo(map);
+          markersRef.current.push(m);
+        });
+
         const bounds = new mapboxgl.LngLatBounds();
         incidents.forEach((inc) => bounds.extend([inc.lng, inc.lat]));
+        pendingHomes.forEach((home) => bounds.extend([home.lng, home.lat]));
         map.fitBounds(bounds, { padding: 80, maxZoom: 10, duration: 0 });
       })();
     });

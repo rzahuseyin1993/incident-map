@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Static Incident Map - Red Dots</title>
+    <link href="https://api.mapbox.com/mapbox-gl-js/v3.12.0/mapbox-gl.css" rel="stylesheet" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+      #map { position: absolute; inset: 0; }
+      .panel {
+        position: absolute;
+        left: 16px;
+        top: 16px;
+        z-index: 10;
+        width: min(228px, calc(100% - 32px));
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: rgba(38, 42, 51, 0.32);
+        color: rgba(255, 255, 255, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+      }
+      .panel h1 {
+        margin: 0 0 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.28);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.88);
+      }
+      .panel p { margin: 6px 0; font-size: 12px; color: rgba(255, 255, 255, 0.78); }
+      .token-warning {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        top: 12px;
+        z-index: 3;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: rgba(254, 243, 205, 0.95);
+        border: 1px solid rgba(230, 184, 0, 0.45);
+        color: #664d03;
+        font-size: 13px;
+      }
+      .incident-marker,
+      .icp-marker {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 3px solid #fff;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .incident-marker {
+        background: #8e24aa;
+        box-shadow: 0 0 0 2px rgba(142, 36, 170, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.3);
+      }
+      .icp-marker {
+        background: #1565c0;
+        box-shadow: 0 0 0 2px rgba(21, 101, 192, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.3);
+      }
+      .pending-marker {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 2px solid #fff;
+        background: #d32f2f;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+        cursor: pointer;
+      }
+      .drawer {
+        position: absolute;
+        right: 16px;
+        top: 16px;
+        z-index: 20;
+        width: min(340px, calc(100vw - 32px));
+        max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
+        overflow: auto;
+        display: none;
+        flex-direction: column;
+        gap: 12px;
+        padding: 18px 18px 16px;
+        border-radius: 14px;
+        background: rgba(28, 30, 35, 0.92);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+      }
+      .drawer--open { display: flex; }
+      .drawer-head { display: flex; justify-content: space-between; gap: 8px; padding-right: 36px; }
+      .drawer h2 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
+      .drawer p { margin: 2px 0; font-size: 12px; color: rgba(255,255,255,0.55); }
+      .drawer-close {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        border: 0;
+        border-radius: 8px;
+        width: 32px;
+        height: 32px;
+        background: transparent;
+        color: rgba(255,255,255,0.85);
+        cursor: pointer;
+        font-size: 22px;
+        line-height: 1;
+      }
+      .drawer-close:hover { background: rgba(255,255,255,0.1); color: #fff; }
+      .drawer-section__title {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.65);
+      }
+      .status-options { display: grid; gap: 8px; }
+      .status-row {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(0, 0, 0, 0.35);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        cursor: pointer;
+      }
+      .status-row--disabled { opacity: 0.65; cursor: default; }
+      .status-row input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .status-check {
+        flex-shrink: 0;
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        border: 2px solid rgba(255, 255, 255, 0.38);
+        background: rgba(0, 0, 0, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .status-row--checked .status-check {
+        background: #1e88e5;
+        border-color: #64b5f6;
+      }
+      .status-row--checked .status-check::after {
+        content: "";
+        width: 5px;
+        height: 9px;
+        margin-bottom: 2px;
+        border: solid #fff;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+      .status-label { flex: 1; font-size: 15px; font-weight: 500; color: rgba(255,255,255,0.95); }
+      .drawer label[for="drawer-photo"] {
+        display: inline-flex; justify-content: center; align-items: center;
+        border-radius: 8px; padding: 8px 10px; background: rgba(255,255,255,0.1);
+        border: 1px solid rgba(255,255,255,0.15); cursor: pointer; font-size: 13px;
+      }
+      #drawer-photo { display: none; }
+      .drawer-actions button {
+        width: 100%; border: 0; border-radius: 10px; padding: 14px 16px;
+        background: linear-gradient(180deg, #1e88e5 0%, #1565c0 100%);
+        color: #fff; font-weight: 600; cursor: pointer;
+        box-shadow: 0 4px 16px rgba(21, 101, 192, 0.4);
+      }
+      .drawer-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+      .drawer-thumb {
+        width: 100%; max-height: 130px; object-fit: cover; border-radius: 8px;
+        border: 1px solid rgba(255,255,255,0.16);
+      }
+      @media (max-width: 720px) {
+        .drawer {
+          left: 0;
+          right: 0;
+          top: auto;
+          bottom: 0;
+          width: 100%;
+          max-width: none;
+          max-height: min(76dvh, 560px);
+          border-radius: 14px 14px 0 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="token-warning" class="token-warning" style="display:none;">
+      Set <strong>MAPBOX_TOKEN</strong> in this file before running.
+    </div>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Incident Map (Stacked) + Red Dots</h1>
+      <p><strong>Blue markers:</strong> incident centers</p>
+      <p><strong>Red markers:</strong> pending homes (Not Started)</p>
+      <p id="stats">Loading...</p>
+    </div>
+    <aside id="drawer" class="drawer" aria-hidden="true">
+      <div class="drawer-head">
+        <div>
+          <h2 id="drawer-title">Home</h2>
+          <p id="drawer-meta"></p>
+          <p id="drawer-current"></p>
+        </div>
+        <button id="drawer-close" class="drawer-close" aria-label="Close">&times;</button>
+      </div>
+      <div>
+          <p class="drawer-section__title">Update status</p>
+        <div id="drawer-status-options" class="status-options"></div>
+      </div>
+      <div>
+        <p class="drawer-section__title">Photos</p>
+        <label for="drawer-photo">Choose photo</label>
+        <input id="drawer-photo" type="file" accept="image/*" />
+        <img id="drawer-thumb" class="drawer-thumb" alt="" style="display:none;" />
+      </div>
+      <p id="drawer-error" style="display:none;color:#fecaca;"></p>
+      <div class="drawer-actions">
+        <button id="drawer-save" disabled>Save to browser</button>
+      </div>
+    </aside>
+
+    <script src="https://api.mapbox.com/mapbox-gl-js/v3.12.0/mapbox-gl.js"></script>
+    <script>
+      // 1) Paste Mapbox token here.
+      const MAPBOX_TOKEN = "";
+      // 2) Static demo incidents (same as dashboard/src/App.jsx DEMO_INCIDENTS)
+      const DEMO_INCIDENTS = [
+        { id: 1, lat: 33.83026508549902, lng: -117.91186416740685, radiusMiles: 3, status: "Resolved", typeKey: "water" },
+        { id: 2, lat: 34.02420826189254, lng: -118.2318733937664, radiusMiles: 5, status: "Resolved", typeKey: "water" },
+        { id: 3, lat: 34.15003371938986, lng: -118.14546645191857, radiusMiles: 3, status: "Resolved", typeKey: "water" },
+        { id: 4, lat: 33.9734461, lng: -118.1080521, radiusMiles: 3, status: "Resolved", typeKey: "water" }
+      ];
+
+      // 3) Static demo homes (10 per incident)
+      const DEMO_HOMES = [
+        { incidentId: 1, id: 101, name: "Home 1-01", lat: 33.831065, lng: -117.912664, status: "NotStarted" },
+        { incidentId: 1, id: 102, name: "Home 1-02", lat: 33.829565, lng: -117.911264, status: "NotStarted" },
+        { incidentId: 1, id: 103, name: "Home 1-03", lat: 33.830865, lng: -117.910864, status: "NotStarted" },
+        { incidentId: 1, id: 104, name: "Home 1-04", lat: 33.829965, lng: -117.913164, status: "NotStarted" },
+        { incidentId: 1, id: 105, name: "Home 1-05", lat: 33.831365, lng: -117.911564, status: "NotStarted" },
+        { incidentId: 1, id: 106, name: "Home 1-06", lat: 33.830065, lng: -117.910464, status: "NotStarted" },
+        { incidentId: 1, id: 107, name: "Home 1-07", lat: 33.829165, lng: -117.912364, status: "NotStarted" },
+        { incidentId: 1, id: 108, name: "Home 1-08", lat: 33.831565, lng: -117.913064, status: "NotStarted" },
+        { incidentId: 1, id: 109, name: "Home 1-09", lat: 33.830465, lng: -117.911064, status: "NotStarted" },
+        { incidentId: 1, id: 110, name: "Home 1-10", lat: 33.829765, lng: -117.912964, status: "NotStarted" },
+
+        { incidentId: 2, id: 201, name: "Home 2-01", lat: 34.025108, lng: -118.232673, status: "NotStarted" },
+        { incidentId: 2, id: 202, name: "Home 2-02", lat: 34.023608, lng: -118.231173, status: "NotStarted" },
+        { incidentId: 2, id: 203, name: "Home 2-03", lat: 34.024908, lng: -118.230873, status: "NotStarted" },
+        { incidentId: 2, id: 204, name: "Home 2-04", lat: 34.024008, lng: -118.233173, status: "NotStarted" },
+        { incidentId: 2, id: 205, name: "Home 2-05", lat: 34.025308, lng: -118.231573, status: "NotStarted" },
+        { incidentId: 2, id: 206, name: "Home 2-06", lat: 34.024108, lng: -118.230373, status: "NotStarted" },
+        { incidentId: 2, id: 207, name: "Home 2-07", lat: 34.023408, lng: -118.232273, status: "NotStarted" },
+        { incidentId: 2, id: 208, name: "Home 2-08", lat: 34.025508, lng: -118.233073, status: "NotStarted" },
+        { incidentId: 2, id: 209, name: "Home 2-09", lat: 34.024408, lng: -118.231073, status: "NotStarted" },
+        { incidentId: 2, id: 210, name: "Home 2-10", lat: 34.023808, lng: -118.232973, status: "NotStarted" },
+
+        { incidentId: 3, id: 301, name: "Home 3-01", lat: 34.150934, lng: -118.146266, status: "NotStarted" },
+        { incidentId: 3, id: 302, name: "Home 3-02", lat: 34.149434, lng: -118.144766, status: "NotStarted" },
+        { incidentId: 3, id: 303, name: "Home 3-03", lat: 34.150734, lng: -118.144466, status: "NotStarted" },
+        { incidentId: 3, id: 304, name: "Home 3-04", lat: 34.149834, lng: -118.146766, status: "NotStarted" },
+        { incidentId: 3, id: 305, name: "Home 3-05", lat: 34.151134, lng: -118.145166, status: "NotStarted" },
+        { incidentId: 3, id: 306, name: "Home 3-06", lat: 34.149934, lng: -118.143966, status: "NotStarted" },
+        { incidentId: 3, id: 307, name: "Home 3-07", lat: 34.149234, lng: -118.145866, status: "NotStarted" },
+        { incidentId: 3, id: 308, name: "Home 3-08", lat: 34.151334, lng: -118.146666, status: "NotStarted" },
+        { incidentId: 3, id: 309, name: "Home 3-09", lat: 34.150234, lng: -118.144666, status: "NotStarted" },
+        { incidentId: 3, id: 310, name: "Home 3-10", lat: 34.149634, lng: -118.146566, status: "NotStarted" },
+
+        { incidentId: 4, id: 401, name: "Home 4-01", lat: 33.974246, lng: -118.108852, status: "NotStarted" },
+        { incidentId: 4, id: 402, name: "Home 4-02", lat: 33.972746, lng: -118.107352, status: "NotStarted" },
+        { incidentId: 4, id: 403, name: "Home 4-03", lat: 33.974046, lng: -118.107052, status: "NotStarted" },
+        { incidentId: 4, id: 404, name: "Home 4-04", lat: 33.973146, lng: -118.109352, status: "NotStarted" },
+        { incidentId: 4, id: 405, name: "Home 4-05", lat: 33.974446, lng: -118.107752, status: "NotStarted" },
+        { incidentId: 4, id: 406, name: "Home 4-06", lat: 33.973246, lng: -118.106552, status: "NotStarted" },
+        { incidentId: 4, id: 407, name: "Home 4-07", lat: 33.972546, lng: -118.108452, status: "NotStarted" },
+        { incidentId: 4, id: 408, name: "Home 4-08", lat: 33.974646, lng: -118.109252, status: "NotStarted" },
+        { incidentId: 4, id: 409, name: "Home 4-09", lat: 33.973546, lng: -118.107252, status: "NotStarted" },
+        { incidentId: 4, id: 410, name: "Home 4-10", lat: 33.972946, lng: -118.109152, status: "NotStarted" }
+      ];
+
+      const STORAGE_KEY = "stacked-incident-map-records-v1";
+      const STATUS_LABELS = {
+        NotStarted: "Not Started",
+        Closed: "Closed",
+        Purged: "Purged",
+        Restored: "Restored",
+        NA: "N/A"
+      };
+      const STATUS_COLORS = {
+        NotStarted: "#d32f2f",
+        Closed: "#ef6c00",
+        Purged: "#ff9800",
+        Restored: "#2e7d32",
+        NA: "#90a4ae"
+      };
+      const NEXT_STATUS_OPTIONS = ["Closed", "Purged", "Restored", "NA"];
+
+      const statsEl = document.getElementById("stats");
+      const warningEl = document.getElementById("token-warning");
+      const drawerEl = document.getElementById("drawer");
+      const drawerTitleEl = document.getElementById("drawer-title");
+      const drawerMetaEl = document.getElementById("drawer-meta");
+      const drawerCurrentEl = document.getElementById("drawer-current");
+      const drawerStatusOptionsEl = document.getElementById("drawer-status-options");
+      const drawerPhotoEl = document.getElementById("drawer-photo");
+      const drawerThumbEl = document.getElementById("drawer-thumb");
+      const drawerErrorEl = document.getElementById("drawer-error");
+      const drawerSaveEl = document.getElementById("drawer-save");
+      const markerEntries = new Map();
+      let hoverPopup = null;
+      let selectedHomeKey = null;
+      let drawerPendingStatus = null;
+      let drawerPhotoFile = null;
+      let drawerPhotoPreviewUrl = null;
+
+      function readRecords() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : {};
+        } catch {
+          return {};
+        }
+      }
+      function writeRecords(records) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      }
+      const records = readRecords();
+
+      function normalizeStatus(status) {
+        if (status == null) return "NotStarted";
+        const s = String(status).trim();
+        if (s === "Not Started" || s === "NotStarted") return "NotStarted";
+        if (s === "NA" || s === "N/A" || s === "NotApplicable" || s === "Na") return "NA";
+        if (["Closed", "Purged", "Restored", "NA"].includes(s)) return s;
+        return "NotStarted";
+      }
+
+      function canTransitionTo(from, to) {
+        if (to === "NA") return from !== "NA" && from !== "Restored";
+        if (from === "NA" || from === "Restored") return false;
+        if (to === "Closed") return from === "NotStarted";
+        if (to === "Purged") return from === "Closed";
+        if (to === "Restored") return from === "Purged";
+        return false;
+      }
+
+      function statusToPhotoKey(status) {
+        if (status === "Closed") return "closed";
+        if (status === "Purged") return "purged";
+        if (status === "Restored") return "restored";
+        return null;
+      }
+
+      function getPhotoForCurrentStatus(record) {
+        const status = normalizeStatus(record?.status);
+        if (status === "Closed") return record?.photos?.closed || null;
+        if (status === "Purged") return record?.photos?.purged || null;
+        if (status === "Restored") return record?.photos?.restored || null;
+        return null;
+      }
+
+      function getHoverPopupHtml(home) {
+        const record = getHomeRecord(home);
+        const status = normalizeStatus(record.status);
+        const photo = getPhotoForCurrentStatus(record);
+        const imageHtml = photo
+          ? `<img src="${photo}" alt="" style="width:180px;max-height:120px;object-fit:cover;border-radius:6px;border:1px solid #d1d5db;margin-top:6px;" />`
+          : `<div style="margin-top:6px;color:#6b7280;font-size:12px;">No photo uploaded for current status</div>`;
+        return `
+          <div style="min-width:180px;">
+            <div style="font-weight:700;">${home.name} <span style="opacity:.85">(ID ${home.id})</span></div>
+            <div style="font-size:12px;color:#374151;">Incident ${home.incidentId}</div>
+            <div style="font-size:12px;color:#374151;">Status: ${STATUS_LABELS[status] || status}</div>
+            ${imageHtml}
+          </div>
+        `;
+      }
+
+      function createCircleGeoJSON(centerLng, centerLat, radiusMiles, points = 96) {
+        const earthRadiusM = 6371008.8;
+        const radiusM = radiusMiles * 1609.344;
+        const angularDistance = radiusM / earthRadiusM;
+        const phi1 = (centerLat * Math.PI) / 180;
+        const lambda1 = (centerLng * Math.PI) / 180;
+        const coords = [];
+        for (let i = 0; i <= points; i += 1) {
+          const theta = ((i * 360) / points) * Math.PI / 180;
+          const phi2 = Math.asin(
+            Math.sin(phi1) * Math.cos(angularDistance) +
+              Math.cos(phi1) * Math.sin(angularDistance) * Math.cos(theta)
+          );
+          const lambda2 =
+            lambda1 +
+            Math.atan2(
+              Math.sin(theta) * Math.sin(angularDistance) * Math.cos(phi1),
+              Math.cos(angularDistance) - Math.sin(phi1) * Math.sin(phi2)
+            );
+          coords.push([(lambda2 * 180) / Math.PI, (phi2 * 180) / Math.PI]);
+        }
+        return {
+          type: "Feature",
+          geometry: { type: "Polygon", coordinates: [coords] },
+          properties: {}
+        };
+      }
+
+      function markerColorForStatus(status) {
+        return STATUS_COLORS[normalizeStatus(status)] || STATUS_COLORS.NotStarted;
+      }
+
+      function areSameCoordinates(aLat, aLng, bLat, bLng, epsilon = 0.00001) {
+        return Math.abs(aLat - bLat) < epsilon && Math.abs(aLng - bLng) < epsilon;
+      }
+
+      function getHomeRecord(home) {
+        const existing = records[home.key];
+        if (existing) return existing;
+        return {
+          status: normalizeStatus(home.apiStatus),
+          photos: { closed: null, purged: null, restored: null }
+        };
+      }
+
+      function setMarkerVisual(key, status) {
+        const entry = markerEntries.get(key);
+        if (!entry) return;
+        entry.el.style.background = markerColorForStatus(status);
+      }
+
+      function closeDrawer() {
+        drawerEl.classList.remove("drawer--open");
+        drawerEl.setAttribute("aria-hidden", "true");
+        selectedHomeKey = null;
+        drawerPendingStatus = null;
+        drawerPhotoFile = null;
+        drawerPhotoEl.value = "";
+        drawerErrorEl.style.display = "none";
+        drawerSaveEl.disabled = true;
+        if (drawerPhotoPreviewUrl) {
+          URL.revokeObjectURL(drawerPhotoPreviewUrl);
+          drawerPhotoPreviewUrl = null;
+        }
+        drawerThumbEl.removeAttribute("src");
+        drawerThumbEl.style.display = "none";
+      }
+
+      function renderDrawerStatusOptions(home, rec) {
+        drawerStatusOptionsEl.innerHTML = "";
+        NEXT_STATUS_OPTIONS.forEach((opt) => {
+          const currentStatus = normalizeStatus(rec.status);
+          const isCurrent = currentStatus === opt;
+          const allowed = canTransitionTo(currentStatus, opt);
+          const selectable = isCurrent || allowed;
+          const row = document.createElement("label");
+          row.className = `status-row ${selectable ? "" : "status-row--disabled"}`;
+          const input = document.createElement("input");
+          input.type = "radio";
+          input.name = "next-status";
+          input.disabled = isCurrent || !allowed;
+          const checked = drawerPendingStatus != null ? drawerPendingStatus === opt : isCurrent;
+          input.checked = checked;
+          input.addEventListener("change", () => {
+            if (input.disabled) return;
+            drawerPendingStatus = opt;
+            drawerSaveEl.disabled = false;
+            renderDrawerStatusOptions(home, rec);
+          });
+          row.appendChild(input);
+          const check = document.createElement("span");
+          check.className = `status-check ${checked ? "status-row--checked" : ""}`;
+          row.appendChild(check);
+          const span = document.createElement("span");
+          span.className = "status-label";
+          span.textContent = STATUS_LABELS[opt];
+          row.appendChild(span);
+          if (checked) row.classList.add("status-row--checked");
+          drawerStatusOptionsEl.appendChild(row);
+        });
+      }
+
+      function openDrawer(home) {
+        const rec = getHomeRecord(home);
+        selectedHomeKey = home.key;
+        drawerPendingStatus = null;
+        drawerPhotoFile = null;
+        drawerPhotoEl.value = "";
+        drawerSaveEl.disabled = true;
+        drawerErrorEl.style.display = "none";
+        drawerTitleEl.textContent = home.name;
+        drawerMetaEl.textContent = `Incident ${home.incidentId} · lat/lng(${home.lat.toFixed(6)}, ${home.lng.toFixed(6)})`;
+        drawerCurrentEl.textContent = `Current: ${STATUS_LABELS[normalizeStatus(rec.status)]}`;
+        drawerCurrentEl.style.color = markerColorForStatus(rec.status);
+        renderDrawerStatusOptions(home, rec);
+        drawerEl.classList.add("drawer--open");
+        drawerEl.setAttribute("aria-hidden", "false");
+      }
+
+      function refreshStats() {
+        let pending = 0;
+        markerEntries.forEach((entry) => {
+          if (normalizeStatus(getHomeRecord(entry.home).status) === "NotStarted") pending += 1;
+        });
+        statsEl.textContent = `Incidents loaded: ${DEMO_INCIDENTS.length} | Homes: ${markerEntries.size} | Pending red dots: ${pending}`;
+      }
+
+      async function bootstrap() {
+        if (!MAPBOX_TOKEN || MAPBOX_TOKEN.includes("PASTE_YOUR")) {
+          warningEl.style.display = "block";
+          statsEl.textContent = "Map token missing.";
+          return;
+        }
+        mapboxgl.accessToken = MAPBOX_TOKEN;
+        const map = new mapboxgl.Map({
+          container: "map",
+          style: "mapbox://styles/mapbox/satellite-streets-v12",
+          center: [-118.11, 33.97],
+          zoom: 10
+        });
+        map.addControl(new mapboxgl.NavigationControl(), "top-right");
+        hoverPopup = new mapboxgl.Popup({ closeButton: false, closeOnClick: false, offset: 16 });
+
+        const bounds = new mapboxgl.LngLatBounds();
+        const radiusFeatures = [];
+        DEMO_INCIDENTS.forEach((inc) => {
+          const iEl = document.createElement("div");
+          iEl.className = "incident-marker";
+          iEl.textContent = "I";
+          new mapboxgl.Marker({ element: iEl })
+            .setLngLat([inc.lng, inc.lat])
+            .setPopup(new mapboxgl.Popup({ offset: 20 }).setHTML(`<strong>Incident ${inc.id}</strong>`))
+            .addTo(map);
+          radiusFeatures.push(createCircleGeoJSON(inc.lng, inc.lat, inc.radiusMiles || 1));
+          bounds.extend([inc.lng, inc.lat]);
+
+          let icpLat = inc.lat;
+          let icpLng = inc.lng;
+          if (areSameCoordinates(inc.lat, inc.lng, icpLat, icpLng)) {
+            icpLat += 0.00018;
+            icpLng += 0.00018;
+          }
+          const cEl = document.createElement("div");
+          cEl.className = "icp-marker";
+          cEl.textContent = "C";
+          new mapboxgl.Marker({ element: cEl })
+            .setLngLat([icpLng, icpLat])
+            .setPopup(new mapboxgl.Popup({ offset: 20 }).setHTML(`<strong>ICP</strong><br/>Incident ${inc.id}`))
+            .addTo(map);
+          bounds.extend([icpLng, icpLat]);
+        });
+
+        DEMO_HOMES.forEach((loc) => {
+          const lat = Number(loc.lat);
+          const lng = Number(loc.lng);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+          const pEl = document.createElement("div");
+          pEl.className = "pending-marker";
+          const key = `${loc.incidentId}:${loc.id}`;
+          const home = {
+            key,
+            incidentId: loc.incidentId,
+            id: loc.id,
+            name: loc.name || `Home ${loc.id}`,
+            lat,
+            lng,
+            apiStatus: loc.status || "NotStarted",
+            apiPhotos: { closed: null, purged: null, restored: null }
+          };
+          if (!records[key]) {
+            records[key] = {
+              status: normalizeStatus(home.apiStatus),
+              photos: { ...home.apiPhotos }
+            };
+          }
+          pEl.style.background = markerColorForStatus(records[key].status);
+          const marker = new mapboxgl.Marker({ element: pEl }).setLngLat([lng, lat]).addTo(map);
+          pEl.addEventListener("mouseenter", () => {
+            hoverPopup?.setLngLat([lng, lat]).setHTML(getHoverPopupHtml(home)).addTo(map);
+          });
+          pEl.addEventListener("mouseleave", () => {
+            hoverPopup?.remove();
+          });
+          pEl.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            hoverPopup?.remove();
+            openDrawer(home);
+          });
+          markerEntries.set(key, { marker, el: pEl, home });
+          bounds.extend([lng, lat]);
+        });
+
+        if (!bounds.isEmpty()) {
+          if (radiusFeatures.length > 0) {
+            map.addSource("incident-radius", {
+              type: "geojson",
+              data: { type: "FeatureCollection", features: radiusFeatures }
+            });
+            map.addLayer({
+              id: "incident-radius-fill",
+              type: "fill",
+              source: "incident-radius",
+              paint: { "fill-color": "#8e24aa", "fill-opacity": 0.12 }
+            });
+            map.addLayer({
+              id: "incident-radius-line",
+              type: "line",
+              source: "incident-radius",
+              paint: { "line-color": "#8e24aa", "line-width": 2 }
+            });
+          }
+          map.fitBounds(bounds, { padding: 70, maxZoom: 13, duration: 0 });
+        }
+        writeRecords(records);
+        refreshStats();
+      }
+
+      drawerPhotoEl.addEventListener("change", () => {
+        const file = drawerPhotoEl.files?.[0] || null;
+        drawerPhotoFile = file;
+        if (drawerPhotoPreviewUrl) {
+          URL.revokeObjectURL(drawerPhotoPreviewUrl);
+          drawerPhotoPreviewUrl = null;
+        }
+        if (!file) {
+          drawerThumbEl.removeAttribute("src");
+          drawerThumbEl.style.display = "none";
+          return;
+        }
+        drawerPhotoPreviewUrl = URL.createObjectURL(file);
+        drawerThumbEl.src = drawerPhotoPreviewUrl;
+        drawerThumbEl.style.display = "block";
+      });
+
+      drawerSaveEl.addEventListener("click", async () => {
+        if (!selectedHomeKey || !drawerPendingStatus) return;
+        const entry = markerEntries.get(selectedHomeKey);
+        if (!entry) return;
+        const rec = getHomeRecord(entry.home);
+        if (!canTransitionTo(rec.status, drawerPendingStatus)) return;
+        try {
+          const nextRec = {
+            ...rec,
+            status: drawerPendingStatus,
+            photos: { ...(rec.photos || {}) }
+          };
+          const photoKey = statusToPhotoKey(drawerPendingStatus);
+          if (drawerPhotoFile && photoKey) {
+            const b64 = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = reject;
+              reader.readAsDataURL(drawerPhotoFile);
+            });
+            nextRec.photos[photoKey] = b64;
+          }
+          records[selectedHomeKey] = nextRec;
+          writeRecords(records);
+          setMarkerVisual(selectedHomeKey, nextRec.status);
+          refreshStats();
+          closeDrawer();
+        } catch (err) {
+          drawerErrorEl.textContent = err?.message || "Could not save changes.";
+          drawerErrorEl.style.display = "block";
+        }
+      });
+
+      document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+
+      bootstrap();
+    </script>
+  </body>
+</html>
