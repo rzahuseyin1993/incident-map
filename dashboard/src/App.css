@@ -1,0 +1,222 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+.dash-layout {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.dash-map-wrap {
+  position: absolute;
+  inset: 0;
+}
+
+.dash-map {
+  width: 100%;
+  height: 100%;
+}
+
+.dash-warning {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  max-width: min(520px, calc(100% - 24px));
+  padding: 10px 14px;
+  background: #fff3cd;
+  border: 1px solid #ffc107;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #333;
+}
+
+/* Match operational map: left stack, frosted glass (transparent) panels */
+.dash-legend-strip {
+  --dash-overlay-width: min(228px, calc(100vw - 32px));
+
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: var(--dash-overlay-width);
+  pointer-events: none;
+}
+
+.dash-legend-strip > * {
+  pointer-events: auto;
+}
+
+.dash-legend {
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  background: rgba(38, 42, 51, 0.32);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.dash-floating-card__title {
+  margin: 0 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.28);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.88);
+  width: 100%;
+}
+
+.dash-legend__row {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+
+.dash-legend--status {
+  align-items: flex-start;
+}
+
+.dash-legend__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dash-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.dash-legend--types {
+  align-items: flex-start;
+}
+
+.dash-type-row {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin-top: 2px;
+}
+
+.dash-type-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.dash-legend__hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.dash-shape {
+  --shape-color: #29b6f6;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  background: var(--shape-color);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.dash-shape--square {
+  border-radius: 2px;
+}
+
+.dash-shape--circle {
+  border-radius: 50%;
+}
+
+.dash-shape--diamond {
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+.dash-shape--hexagon {
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+
+.dash-shape--triangle {
+  width: 0;
+  height: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 12px solid var(--shape-color);
+}
+
+/* Map markers: fill = incident type; border = status (matches legend colors). */
+.dash-marker {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.65);
+  border: 3px solid var(--status-color, #26a69a);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  background: var(--type-color, #29b6f6);
+}
+
+.dash-marker--circle {
+  border-radius: 50%;
+}
+
+.dash-marker--square {
+  border-radius: 4px;
+}
+
+.dash-marker--triangle {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.dash-marker--diamond {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.dash-marker--hexagon {
+  border-radius: 0;
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}

@@ -1,0 +1,36 @@
+{
+  "incidents": [
+    {
+      "id": 1,
+      "lat": 33.83026508549902,
+      "lng": -117.91186416740685,
+      "radiusMiles": 3,
+      "status": "Resolved",
+      "typeKey": "water"
+    },
+    {
+      "id": 2,
+      "lat": 34.02420826189254,
+      "lng": -118.2318733937664,
+      "radiusMiles": 5,
+      "status": "Resolved",
+      "typeKey": "water"
+    },
+    {
+      "id": 3,
+      "lat": 34.15003371938986,
+      "lng": -118.14546645191857,
+      "radiusMiles": 3,
+      "status": "Resolved",
+      "typeKey": "water"
+    },
+    {
+      "id": 4,
+      "lat": 33.9734461,
+      "lng": -118.1080521,
+      "radiusMiles": 3,
+      "status": "Resolved",
+      "typeKey": "water"
+    }
+  ]
+}

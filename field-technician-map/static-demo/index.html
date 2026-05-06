@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Field technician map — static demo</title>
+    <link href="https://api.mapbox.com/mapbox-gl-js/v3.12.0/mapbox-gl.css" rel="stylesheet" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        overflow: hidden;
+      }
+      #map {
+        position: absolute;
+        inset: 0;
+      }
+      .banner {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        top: max(12px, env(safe-area-inset-top));
+        z-index: 2;
+        padding: 10px 12px;
+        font-size: 13px;
+        border-radius: 10px;
+        background: rgba(254, 243, 205, 0.96);
+        color: #664d03;
+        border: 1px solid rgba(230, 184, 0, 0.45);
+      }
+      .banner--hidden {
+        display: none;
+      }
+      .actions {
+        position: absolute;
+        left: 50%;
+        bottom: max(16px, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        z-index: 2;
+        width: min(calc(100% - 24px), 380px);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .btn {
+        width: 100%;
+        padding: 14px 18px;
+        border: none;
+        border-radius: 12px;
+        font-size: 15px;
+        font-weight: 600;
+        color: #fff;
+        cursor: pointer;
+        background: linear-gradient(180deg, #1e88e5 0%, #1565c0 100%);
+        box-shadow: 0 6px 24px rgba(21, 101, 192, 0.45);
+      }
+      .btn--secondary {
+        background: rgba(255, 255, 255, 0.12);
+        box-shadow: none;
+        font-size: 13px;
+        padding: 10px 14px;
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .hint {
+        margin: 0;
+        padding: 8px 12px;
+        font-size: 13px;
+        text-align: center;
+        color: #fff;
+        background: rgba(28, 30, 35, 0.92);
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+      }
+      .panel {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        left: auto;
+        bottom: auto;
+        z-index: 3;
+        width: min(360px, calc(100vw - 32px));
+        max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
+        padding: 12px 16px 16px;
+        background: rgba(28, 30, 35, 0.96);
+        color: #fff;
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+        display: none;
+        flex-direction: column;
+        gap: 12px;
+        overflow: auto;
+      }
+      .panel--open {
+        display: flex;
+      }
+      .panel h2 {
+        margin: 0;
+        font-size: 18px;
+      }
+      .panel p {
+        margin: 0;
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.65);
+      }
+      .panel-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        padding-right: 0;
+      }
+      .status-pill {
+        display: inline-block;
+        margin-top: 4px;
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      .section-title {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.6);
+      }
+      .status-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .status-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(0, 0, 0, 0.35);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        cursor: pointer;
+      }
+      .status-row--disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      .status-row input {
+        accent-color: #1e88e5;
+        width: 18px;
+        height: 18px;
+      }
+      .photo-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      .photo-thumb {
+        width: 56px;
+        height: 56px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(0, 0, 0, 0.3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      .photo-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .add-photo {
+        flex: 1;
+        min-width: 140px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        color: #fff;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .file-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .history {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .history-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .history-item span {
+        font-size: 10px;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.45);
+      }
+      .history-item img {
+        width: 64px;
+        height: 48px;
+        object-fit: cover;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+      }
+      .photo {
+        width: 100%;
+        max-height: 140px;
+        object-fit: cover;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+      }
+      .close {
+        flex-shrink: 0;
+        background: transparent;
+        border: none;
+        color: rgba(255, 255, 255, 0.85);
+        font-size: 22px;
+        cursor: pointer;
+        line-height: 1;
+        padding: 4px 8px;
+      }
+      .save-row {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .panel-error {
+        margin: 0;
+        font-size: 13px;
+        color: #fecaca;
+        background: rgba(127, 29, 29, 0.45);
+        border: 1px solid rgba(248, 113, 113, 0.35);
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+      .demo-note {
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.45);
+        line-height: 1.4;
+      }
+      .demo-note code {
+        font-size: 10px;
+      }
+
+      @media (max-width: 720px) {
+        .panel {
+          top: auto;
+          right: 0;
+          bottom: 0;
+          left: 0;
+          width: 100%;
+          max-width: none;
+          max-height: min(88dvh, 620px);
+          border-radius: 16px 16px 0 0;
+          padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+          box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.4);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      STATIC DEMO — no Node. Status + photos persist in localStorage (this origin only).
+      Set MAPBOX_TOKEN in the script below. Open index.html in a browser.
+    -->
+    <div id="token-banner" class="banner">
+      Edit this file: set <strong>MAPBOX_TOKEN</strong> in the script below to your Mapbox public token.
+    </div>
+    <div id="map"></div>
+
+    <div class="actions">
+      <button type="button" class="btn" id="btn-nav">Directions to nearest pending</button>
+      <button type="button" class="btn btn--secondary" id="btn-reset" title="Clear saved demo data">
+        Reset demo data (localStorage)
+      </button>
+      <p id="nav-hint" class="hint" style="display: none"></p>
+    </div>
+
+    <div id="panel" class="panel" aria-hidden="true">
+      <div class="panel-head">
+        <div>
+          <h2 id="panel-title">Home</h2>
+          <p id="panel-meta"></p>
+          <div id="panel-status-wrap"></div>
+        </div>
+        <button type="button" class="close" id="panel-close" aria-label="Close">&times;</button>
+      </div>
+
+      <div>
+        <p class="section-title">Next status</p>
+        <div id="panel-status-options" class="status-list"></div>
+      </div>
+
+      <div>
+        <p class="section-title">Photo for this update</p>
+        <div class="photo-row">
+          <div class="photo-thumb" id="panel-new-thumb-wrap">
+            <span id="panel-new-thumb-placeholder" style="font-size: 11px; color: rgba(255,255,255,0.4)"
+              >No file</span
+            >
+            <img id="panel-new-thumb" alt="" style="display: none" />
+          </div>
+          <label class="add-photo" for="panel-photo-input">Choose photo</label>
+          <input id="panel-photo-input" class="file-hidden" type="file" accept="image/*" />
+        </div>
+      </div>
+
+      <div>
+        <p class="section-title">Saved photos</p>
+        <div id="panel-history" class="history"></div>
+      </div>
+
+      <p id="panel-error" class="panel-error" style="display: none"></p>
+
+      <div class="save-row">
+        <button type="button" class="btn" id="panel-save">Save to browser</button>
+        <!-- <p class="demo-note">
+          Saves to <code>localStorage</code> only (demo). Reload the page to confirm persistence.
+        </p> -->
+      </div>
+    </div>
+
+    <script src="https://api.mapbox.com/mapbox-gl-js/v3.12.0/mapbox-gl.js"></script>
+    <script>
+      /** Paste your Mapbox public token here */
+      const MAPBOX_TOKEN = "PASTE_YOUR_MAPBOX_PUBLIC_TOKEN_HERE";
+
+      const DEMO_STORAGE_KEY = "field-tech-static-demo-v1";
+
+      const BASE_HOMES = [
+        { id: 1, name: "Home 1", lat: 33.9742, lng: -118.1075 },
+        { id: 2, name: "Home 2", lat: 33.9729, lng: -118.1092 },
+        { id: 3, name: "Home 3", lat: 33.9738, lng: -118.1063 },
+        { id: 4, name: "Home 4", lat: 33.9751, lng: -118.1088 },
+        { id: 5, name: "Home 5", lat: 33.9719, lng: -118.1071 },
+        { id: 6, name: "Home 6", lat: 33.9731, lng: -118.1101 },
+        { id: 7, name: "Home 7", lat: 33.9747, lng: -118.1056 },
+        { id: 8, name: "Home 8", lat: 33.9722, lng: -118.1062 },
+        { id: 9, name: "Home 9", lat: 33.9754, lng: -118.1069 },
+        { id: 10, name: "Home 10", lat: 33.9716, lng: -118.1084 },
+        { id: 11, name: "Home 11", lat: 33.9735, lng: -118.1049 },
+        { id: 12, name: "Home 12", lat: 33.9740, lng: -118.1099 },
+        { id: 13, name: "Home 13", lat: 33.9726, lng: -118.1052 }
+      ];
+
+      const STATUS_COLORS = {
+        NotStarted: "#d32f2f",
+        Closed: "#ef6c00",
+        Purged: "#ff9800",
+        Restored: "#2e7d32",
+        NA: "#90a4ae"
+      };
+
+      const STATUS_LABELS = {
+        NotStarted: "Not Started",
+        Closed: "Closed",
+        Purged: "Purged",
+        Restored: "Restored",
+        NA: "N/A"
+      };
+
+      const NEXT_STATUS_OPTIONS = ["Closed", "Purged", "Restored", "NA"];
+
+      const INCIDENT_CENTER = { lat: 33.9734461, lng: -118.1080521 };
+
+      function normalizeStatus(status) {
+        if (status == null) return "NotStarted";
+        const s = String(status).trim();
+        if (s === "Not Started" || s === "NotStarted") return "NotStarted";
+        if (s === "NA" || s === "N/A" || s === "NotApplicable" || s === "Na") return "NA";
+        if (["Closed", "Purged", "Restored", "NA"].includes(s)) return s;
+        return "NotStarted";
+      }
+
+      function canTransitionTo(from, to) {
+        if (to === "NA") return from !== "NA" && from !== "Restored";
+        if (from === "NA" || from === "Restored") return false;
+        if (to === "Closed") return from === "NotStarted";
+        if (to === "Purged") return from === "Closed";
+        if (to === "Restored") return from === "Purged";
+        return false;
+      }
+
+      function statusToPhotoKey(status) {
+        if (status === "Closed") return "closed";
+        if (status === "Purged") return "purged";
+        if (status === "Restored") return "restored";
+        return null;
+      }
+
+      function defaultRecord() {
+        return {
+          status: "NotStarted",
+          photos: { closed: null, purged: null, restored: null },
+          updatedAt: null
+        };
+      }
+
+      function loadRecords() {
+        try {
+          const raw = localStorage.getItem(DEMO_STORAGE_KEY);
+          if (!raw) return buildDefaultRecords();
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== "object") return buildDefaultRecords();
+          const merged = buildDefaultRecords();
+          for (const id of Object.keys(merged)) {
+            const key = String(id);
+            if (parsed[key] && typeof parsed[key] === "object") {
+              merged[key] = {
+                status: normalizeStatus(parsed[key].status),
+                photos: {
+                  closed: parsed[key].photos?.closed ?? null,
+                  purged: parsed[key].photos?.purged ?? null,
+                  restored: parsed[key].photos?.restored ?? null
+                },
+                updatedAt: parsed[key].updatedAt ?? null
+              };
+            }
+          }
+          return merged;
+        } catch {
+          return buildDefaultRecords();
+        }
+      }
+
+      function buildDefaultRecords() {
+        const r = {};
+        BASE_HOMES.forEach((h) => {
+          r[String(h.id)] = defaultRecord();
+        });
+        return r;
+      }
+
+      function persistRecords() {
+        try {
+          localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(records));
+        } catch (e) {
+          console.warn("localStorage save failed", e);
+        }
+      }
+
+      let records = loadRecords();
+      let map = null;
+      let hoverPopup = null;
+      const markersById = new Map();
+      let selectedId = null;
+      let pendingNextStatus = null;
+      let pendingPhotoFile = null;
+      let pendingPhotoObjectUrl = null;
+
+      const tokenBanner = document.getElementById("token-banner");
+      const navHint = document.getElementById("nav-hint");
+      const panel = document.getElementById("panel");
+      const panelClose = document.getElementById("panel-close");
+      const panelTitle = document.getElementById("panel-title");
+      const panelMeta = document.getElementById("panel-meta");
+      const panelStatusWrap = document.getElementById("panel-status-wrap");
+      const panelStatusOptions = document.getElementById("panel-status-options");
+      const panelPhotoInput = document.getElementById("panel-photo-input");
+      const panelNewThumb = document.getElementById("panel-new-thumb");
+      const panelNewThumbPlaceholder = document.getElementById("panel-new-thumb-placeholder");
+      const panelHistory = document.getElementById("panel-history");
+      const panelSave = document.getElementById("panel-save");
+      const panelError = document.getElementById("panel-error");
+
+      function getRecord(homeId) {
+        const id = String(homeId);
+        return records[id] || defaultRecord();
+      }
+
+      function getPendingHomes() {
+        return BASE_HOMES.filter((h) => normalizeStatus(getRecord(h.id).status) === "NotStarted");
+      }
+
+      function getPhotoForCurrentStatus(record) {
+        const st = normalizeStatus(record?.status);
+        if (st === "Closed") return record.photos?.closed || null;
+        if (st === "Purged") return record.photos?.purged || null;
+        if (st === "Restored") return record.photos?.restored || null;
+        return null;
+      }
+
+      function getHoverPopupHtml(homeId) {
+        const base = BASE_HOMES.find((h) => h.id === homeId);
+        const rec = getRecord(homeId);
+        const status = normalizeStatus(rec.status);
+        const label = STATUS_LABELS[status] || status;
+        const color = STATUS_COLORS[status] || STATUS_COLORS.NotStarted;
+        const photo = getPhotoForCurrentStatus(rec);
+        const imageHtml = photo
+          ? '<img src="' +
+            photo +
+            '" alt="" style="width:180px;max-height:120px;object-fit:cover;border-radius:6px;border:1px solid #d1d5db;margin-top:6px;" />'
+          : '<div style="margin-top:6px;color:#9ca3af;font-size:12px;">No photo for current status</div>';
+
+        return (
+          '<div style="min-width:180px;">' +
+          '<div style="font-weight:700;">' +
+          (base?.name || "Home") +
+          " (ID " +
+          homeId +
+          ")</div>" +
+          '<div style="font-size:12px;color:' +
+          color +
+          ';">Status: ' +
+          label +
+          "</div>" +
+          imageHtml +
+          "</div>"
+        );
+      }
+
+      function haversineMeters(lat1, lng1, lat2, lng2) {
+        const R = 6371008.8;
+        const φ1 = (lat1 * Math.PI) / 180;
+        const φ2 = (lat2 * Math.PI) / 180;
+        const Δφ = ((lat2 - lat1) * Math.PI) / 180;
+        const Δλ = ((lng2 - lng1) * Math.PI) / 180;
+        const a =
+          Math.sin(Δφ / 2) ** 2 +
+          Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function findNearestPending(userLat, userLng) {
+        const pending = getPendingHomes();
+        let best = null;
+        let bestD = Infinity;
+        for (const h of pending) {
+          const d = haversineMeters(userLat, userLng, h.lat, h.lng);
+          if (d < bestD) {
+            bestD = d;
+            best = h;
+          }
+        }
+        return best;
+      }
+
+      function openDirections(fromLat, fromLng, toLat, toLng) {
+        const url =
+          "https://www.google.com/maps/dir/?api=1&origin=" +
+          encodeURIComponent(fromLat + "," + fromLng) +
+          "&destination=" +
+          encodeURIComponent(toLat + "," + toLng) +
+          "&travelmode=driving";
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+
+      function setMarkerColor(homeId, status) {
+        const st = normalizeStatus(status);
+        const entry = markersById.get(homeId);
+        if (!entry) return;
+        entry.el.style.background = STATUS_COLORS[st] || STATUS_COLORS.NotStarted;
+      }
+
+      function refreshAllMarkers() {
+        BASE_HOMES.forEach((h) => setMarkerColor(h.id, getRecord(h.id).status));
+      }
+
+      function revokePendingPhotoUrl() {
+        if (pendingPhotoObjectUrl) {
+          URL.revokeObjectURL(pendingPhotoObjectUrl);
+          pendingPhotoObjectUrl = null;
+        }
+      }
+
+      function clearPendingPhoto() {
+        revokePendingPhotoUrl();
+        pendingPhotoFile = null;
+        panelPhotoInput.value = "";
+        panelNewThumb.removeAttribute("src");
+        panelNewThumb.style.display = "none";
+        panelNewThumbPlaceholder.style.display = "block";
+      }
+
+      function renderStatusPill(status) {
+        const st = normalizeStatus(status);
+        const label = STATUS_LABELS[st] || st;
+        const color = STATUS_COLORS[st] || STATUS_COLORS.NotStarted;
+        panelStatusWrap.innerHTML =
+          '<span class="status-pill" style="background:rgba(255,255,255,0.08);color:' +
+          color +
+          ';border:1px solid rgba(255,255,255,0.15)">Current: ' +
+          label +
+          "</span>";
+      }
+
+      function renderStatusOptions(rec) {
+        const current = normalizeStatus(rec.status);
+        panelStatusOptions.innerHTML = "";
+        pendingNextStatus = null;
+
+        const allowedNext = NEXT_STATUS_OPTIONS.filter((opt) => canTransitionTo(current, opt));
+        if (!allowedNext.length) {
+          const p = document.createElement("p");
+          p.style.margin = "0";
+          p.style.fontSize = "13px";
+          p.style.color = "rgba(255,255,255,0.5)";
+          p.textContent = "No further status steps in this demo workflow.";
+          panelStatusOptions.appendChild(p);
+          return;
+        }
+
+        allowedNext.forEach((opt) => {
+          const row = document.createElement("label");
+          row.className = "status-row";
+          const input = document.createElement("input");
+          input.type = "radio";
+          input.name = "demo-next-status";
+          input.addEventListener("change", () => {
+            pendingNextStatus = opt;
+            updateSaveEnabled();
+          });
+          const span = document.createElement("span");
+          span.textContent = STATUS_LABELS[opt];
+          row.appendChild(input);
+          row.appendChild(span);
+          panelStatusOptions.appendChild(row);
+        });
+      }
+
+      function renderPhotoHistory(rec) {
+        panelHistory.innerHTML = "";
+        ["Closed", "Purged", "Restored"].forEach((step) => {
+          const key = step.toLowerCase();
+          const src = rec.photos?.[key];
+          if (!src) return;
+          const wrap = document.createElement("div");
+          wrap.className = "history-item";
+          const cap = document.createElement("span");
+          cap.textContent = step;
+          const img = document.createElement("img");
+          img.src = src;
+          img.alt = "";
+          wrap.appendChild(cap);
+          wrap.appendChild(img);
+          panelHistory.appendChild(wrap);
+        });
+        if (!panelHistory.children.length) {
+          const p = document.createElement("p");
+          p.style.margin = "0";
+          p.style.fontSize = "12px";
+          p.style.color = "rgba(255,255,255,0.45)";
+          p.textContent = "No saved photos yet for this home.";
+          panelHistory.appendChild(p);
+        }
+      }
+
+      function updateSaveEnabled() {
+        const rec = getRecord(selectedId);
+        const current = normalizeStatus(rec.status);
+        const next = pendingNextStatus;
+        const ok =
+          next != null &&
+          next !== current &&
+          canTransitionTo(current, next);
+        panelSave.disabled = !ok;
+      }
+
+      function openPanel(homeId) {
+        selectedId = homeId;
+        const base = BASE_HOMES.find((h) => h.id === homeId);
+        const rec = getRecord(homeId);
+        if (!base) return;
+
+        panelError.style.display = "none";
+        panelError.textContent = "";
+        clearPendingPhoto();
+
+        panelTitle.textContent = base.name;
+        panelMeta.textContent =
+          "Home " +
+          base.id +
+          " · lat/lng(" +
+          Number(base.lat).toFixed(6) +
+          ", " +
+          Number(base.lng).toFixed(6) +
+          ")";
+        renderStatusPill(rec.status);
+        renderStatusOptions(rec);
+        renderPhotoHistory(rec);
+
+        panel.classList.add("panel--open");
+        panel.setAttribute("aria-hidden", "false");
+        updateSaveEnabled();
+      }
+
+      function closePanel() {
+        panel.classList.remove("panel--open");
+        panel.setAttribute("aria-hidden", "true");
+        selectedId = null;
+        clearPendingPhoto();
+        panelError.style.display = "none";
+      }
+
+      function fileToDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function onSavePanel() {
+        if (selectedId == null) return;
+        const base = BASE_HOMES.find((h) => h.id === selectedId);
+        if (!base) return;
+
+        const rec = getRecord(selectedId);
+        const current = normalizeStatus(rec.status);
+        const next = pendingNextStatus;
+        if (next == null || next === current || !canTransitionTo(current, next)) return;
+
+        panelError.style.display = "none";
+        try {
+          const photos = { ...rec.photos };
+          const photoKey = statusToPhotoKey(next);
+          if (pendingPhotoFile && photoKey) {
+            photos[photoKey] = await fileToDataUrl(pendingPhotoFile);
+          }
+
+          const updated = {
+            status: normalizeStatus(next),
+            photos,
+            updatedAt: new Date().toISOString()
+          };
+          records = { ...records, [String(selectedId)]: updated };
+          persistRecords();
+          setMarkerColor(selectedId, updated.status);
+          clearPendingPhoto();
+          renderStatusPill(updated.status);
+          renderStatusOptions(updated);
+          renderPhotoHistory(updated);
+          updateSaveEnabled();
+
+          document.getElementById("btn-nav").disabled = getPendingHomes().length === 0;
+        } catch (e) {
+          panelError.textContent = e?.message || "Could not save.";
+          panelError.style.display = "block";
+        }
+      }
+
+      function showNavHint(msg) {
+        navHint.textContent = msg;
+        navHint.style.display = msg ? "block" : "none";
+      }
+
+      function syncNavButton() {
+        document.getElementById("btn-nav").disabled = getPendingHomes().length === 0;
+      }
+
+      panelPhotoInput.addEventListener("change", () => {
+        const file = panelPhotoInput.files?.[0] || null;
+        revokePendingPhotoUrl();
+        pendingPhotoFile = file;
+        if (!file) {
+          panelNewThumb.removeAttribute("src");
+          panelNewThumb.style.display = "none";
+          panelNewThumbPlaceholder.style.display = "block";
+          return;
+        }
+        pendingPhotoObjectUrl = URL.createObjectURL(file);
+        panelNewThumb.src = pendingPhotoObjectUrl;
+        panelNewThumb.style.display = "block";
+        panelNewThumbPlaceholder.style.display = "none";
+      });
+
+      panelSave.addEventListener("click", () => onSavePanel());
+
+      function initMap() {
+        if (!MAPBOX_TOKEN || MAPBOX_TOKEN.indexOf("PASTE_YOUR") !== -1) {
+          tokenBanner.classList.remove("banner--hidden");
+          return;
+        }
+        tokenBanner.classList.add("banner--hidden");
+        mapboxgl.accessToken = MAPBOX_TOKEN;
+
+        map = new mapboxgl.Map({
+          container: "map",
+          style: "mapbox://styles/mapbox/satellite-streets-v12",
+          center: [INCIDENT_CENTER.lng, INCIDENT_CENTER.lat],
+          zoom: 15
+        });
+
+        map.addControl(new mapboxgl.NavigationControl(), "top-right");
+        hoverPopup = new mapboxgl.Popup({
+          closeButton: false,
+          closeOnClick: false,
+          offset: 16
+        });
+
+        map.on("load", () => {
+          const bounds = new mapboxgl.LngLatBounds();
+          BASE_HOMES.forEach((h) => bounds.extend([h.lng, h.lat]));
+          map.fitBounds(bounds, { padding: { top: 80, bottom: 180, left: 40, right: 40 }, duration: 0 });
+        });
+
+        BASE_HOMES.forEach((home) => {
+          const el = document.createElement("div");
+          el.style.width = "22px";
+          el.style.height = "22px";
+          el.style.borderRadius = "50%";
+          el.style.border = "2px solid #fff";
+          el.style.boxShadow = "0 2px 8px rgba(0,0,0,0.35)";
+          el.style.cursor = "pointer";
+
+          const rec = getRecord(home.id);
+          el.style.background = STATUS_COLORS[normalizeStatus(rec.status)] || STATUS_COLORS.NotStarted;
+
+          el.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openPanel(home.id);
+          });
+
+          el.addEventListener("mouseenter", () => {
+            if (!hoverPopup || !map) return;
+            hoverPopup
+              .setLngLat([home.lng, home.lat])
+              .setHTML(getHoverPopupHtml(home.id))
+              .addTo(map);
+          });
+
+          el.addEventListener("mouseleave", () => {
+            hoverPopup?.remove();
+          });
+
+          const marker = new mapboxgl.Marker({ element: el }).setLngLat([home.lng, home.lat]).addTo(map);
+          markersById.set(home.id, { marker, el });
+        });
+
+        syncNavButton();
+      }
+
+      document.getElementById("btn-nav").addEventListener("click", () => {
+        showNavHint("");
+        const pending = getPendingHomes();
+        if (!pending.length) {
+          showNavHint("No pending homes — all are past Not Started (or reset demo).");
+          return;
+        }
+        console.log("pending homes", pending);
+        console.log("navigator.geolocation", navigator.geolocation);
+        if (!navigator.geolocation) {
+          showNavHint("Geolocation not available in this browser.");
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude } = pos.coords;
+            console.log("my latitude", latitude);
+            console.log("my longitude", longitude);
+            console.log("findNearestPending", findNearestPending(latitude, longitude));
+
+            const nearest = findNearestPending(latitude, longitude);
+            if (!nearest) return;
+            openDirections(latitude, longitude, nearest.lat, nearest.lng);
+            openPanel(nearest.id);
+            map?.flyTo({ center: [nearest.lng, nearest.lat], zoom: 16, essential: true });
+          },
+          (err) => {
+            showNavHint(
+              err.code === 1 ? "Location permission denied." : "Could not read your location."
+            );
+          },
+          { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        );
+      });
+
+      document.getElementById("btn-reset").addEventListener("click", () => {
+        if (!confirm("Clear all demo status and photos saved in this browser?")) return;
+        localStorage.removeItem(DEMO_STORAGE_KEY);
+        records = loadRecords();
+        refreshAllMarkers();
+        syncNavButton();
+        if (selectedId != null) openPanel(selectedId);
+        showNavHint("Demo data reset.");
+        setTimeout(() => showNavHint(""), 2500);
+      });
+
+      panelClose.addEventListener("click", closePanel);
+
+      initMap();
+    </script>
+  </body>
+</html>
